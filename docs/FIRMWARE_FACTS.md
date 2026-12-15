@@ -1,0 +1,235 @@
+# AT-D878UVII PLUS FW V4.00: firmware facts
+
+Each fact is marked **seen** (read in the image or a vendor document, with the place cited),
+**inferred** (follows from seen facts) or **unknown**. *Emulated* means seen while the real code ran in the simulator
+(`bench/`), not on a radio. Addresses are MCU addresses; names like `FUN_0808521a` are Ghidra's.
+
+## Image
+
+| # | Fact | Mark |
+|---|---|---|
+| F1 | Package: BridgeCom `D878UVII PLUS V4.00 official release 250815.zip`, sha256 `5ba14d88cebef105365e8977529a5817d1d163a9e9eccc5156ccd9575be500e6`. Firmware: `D878UVII_V4.00 FW/D878UVII_V4.00_20250725.CDD`, 931392 bytes. | seen |
+| F2 | `.CDI` (278 bytes): name `D878UV_1G.bin`; at 0x100 the load address `0x08004000` and length `0x000E3640`. | seen |
+| F3 | `.spi` (51 bytes): length `0x000E3640` and model strings `D878UV2 V100`. | seen |
+| F4 | `.CDD` is plain Thumb-2 code with no encryption: Cortex-M vector table at offset 0, reset handler `0x08004C91`. The first word, `0x20015858`, is the initial stack pointer; its low half happens to read `XX`. | seen |
+| F5 | The image spans `0x08004000-0x080E7640`. The space below `0x08004000` holds the bootloader. | inferred |
+| F6 | The MCU is a GD32F303-class Cortex-M4 (1 MB flash). | seen in the "Hints & tips" document for 878 hardware, inferred for the UVII |
+| F7 | UI strings are inside the image, English plus GB2312 Chinese. Code reaches them through records of pointers in `0x080A13C0-0x080AA9F0`, never directly. | seen |
+| F8 | An AnyTone `.CDD` patched in place loads through the official updater with `.CDI` and `.spi` unchanged (DualTachyon/AnyTi3r, D168UV, Apache-2.0). A patched D878 image is therefore feasible. | seen for the D168UV, inferred for the D878 |
+
+## Vendor change log (V4.00 package)
+
+| # | Fact | Mark |
+|---|---|---|
+| F9 | V4.00 is V3.08N with the Satellite function removed, plus an APRS CPS download fix. | seen |
+| F10 | V3.03: "Modify the SMS to support the Text Capture on BM". V4.00 includes it. | seen |
+| F11 | Analog APRS RX exists on the D878UVII PLUS only. Ana APRS mute is a per-channel option. Ana APRS SMS goes radio to radio, and the receiving channel needs a matching frequency and tone plus APRS RX on. | seen |
+
+## User manual A12 (V4.00 package)
+
+| # | Fact | Mark |
+|---|---|---|
+| F12 | Key function "Sub PTT": "press to start the call on sub channel", on PF1, PF2 and PF3 only. | seen, p.10 |
+| F13 | Key function "Call" sends the DTMF/5Tone/2Tone encode and "is only valid for analog channel". | seen, p.10 |
+| F14 | Call Alert: the target radio beeps or vibrates and returns success or failure to the sender. | seen, p.17 |
+| F15 | Channel options: APRS Receive, SMS Forbid ("prohibit the radio receive SMS"), DataAck Forbid ("will not reply to repeater when it receives the call confirmation/SMS confirmation request"). | seen, p.31 |
+| F16 | Global APRS upload type: None, Sel A Aprs or Sel D Aprs. Digi APRS uses 8 report channels set in the CPS. | seen, p.36-37 |
+
+## Channel record (0x40 bytes, CPS layout from anytone-lib)
+
+| Byte | Bits | Field |
+|---|---|---|
+| 0x08 | 0-1 | channel type: 0 A-Analog, 1 D-Digital, 2 A+D TX A, 3 D+A TX D |
+| 0x09 | 5, 6 | PTT prohibit, call confirmation |
+| 0x12 | all | 2Tone decode |
+| 0x1A | 4-5 | optional signal: Off, DTMF, 2Tone, 5Tone |
+| 0x21 | 5 | APRS RX |
+| 0x21 | 2-3, 1, 0 | DMR mode, time slot, SMS confirmation |
+| 0x34 | 3, 0 | DataAck forbid, CH Ranging |
+| 0x35 | all | APRS report type: Off, Analog, Digital |
+| 0x37, 0x38 | all | Digi APRS PTT mode, Digi APRS report channel (1-8) |
+| 0x3B | 3, 2 | Ana APRS mute, SMS forbid |
+
+## Method
+
+`setup.sh` unpacks the vendor package, imports it into Ghidra 12.2 (`ARM:LE:32:Cortex`, base
+`0x08004000`), adds the functions Ghidra skips (`Carve.java`, `CarveGaps.java`) and decompiles 3125
+functions into `work/decomp.c`. Read one with `python3 -I tools/fn.py ADDR`, find callers with
+`python3 -I tools/blrefs.py firmware/fw400.bin ADDR`, disassemble with `tools/dis.sh 0xFROM 0xTO`.
+
+## RAM map
+
+| Address | Meaning | Mark |
+|---|---|---|
+| `0x20008134` | Optional settings block (CPS `0x2500000`): `+0x05` language, `+0x10..0x14` PF1, PF2, PF3, P1, P2 short keys, `+0x2C` Main Channel Set, `+0x2D` Sub Channel, `+0xC3` SMS Format | seen |
+| `0x2000a5ac` | APRS block (CPS `0x2501000`): `+0x40` the 8 Digi report channels, 2 bytes each | seen |
+| `0x200049b8`, `0x20004a38` | The two VFO channel records (0x40 bytes, CPS layout) | seen |
+| `0x200003dc` | Pointer to the **main** channel | seen |
+| `0x200003e0` | Pointer to the **sub** channel | seen |
+| `0x200003e4` | Pointer to the **active** channel: main, or sub while dual watch listens there (`FUN_08062f10`) | seen |
+| `0x20000cb8` | Active side, compared against Main Channel Set | seen |
+| `0x2000FE50` | Data mode: 1 M-SMS, 2 H-SMS, 3 APRS, 4 DMR Standard or Customer DMR | seen |
+| `0x2000f648` | Received-frame event; `+4` is the frame type (4 = data) | seen |
+
+## Data path (Q1)
+
+| # | Fact | Mark |
+|---|---|---|
+| F20 | `FUN_080841c0` runs on every channel apply. It sets the SMS Forbid flag from the active channel (`0x3B` bit 2). If the active channel has APRS RX (`0x21` bit 5), it sets data mode 3. Otherwise `FUN_0808407a` derives the mode from SMS Format: M-SMS 1, H-SMS 2, DMR Standard 4, Customer DMR 4. | seen |
+| F21 | The mode is one RAM byte: `FUN_0808c170(2,0x21,…)` → `FUN_0808bbb8` stores it at `0x2000FE50`. Only one mode is active at a time. | seen |
+| F22 | Receive dispatcher `FUN_08067204`: in mode 3 a data frame (type 4) goes only to `FUN_08070734`, the GPS record, and raises event `0x6a`. In any other mode a data frame goes to `FUN_0805a5cc` and `FUN_0805b56c`, the SMS parser, which raises event `0x1d` and others. | seen |
+| F23 | UI task `FUN_0805c7fa`: event `0x1d` stores the SMS in the inbox (`FUN_0805af90`/`FUN_0805af2c`), alerts and opens the SMS view. Event `0x6a` stores a Digi APRS Info entry (`FUN_08070a4a`) and updates the display (`FUN_08076ca8`). | seen |
+| F24 | So on a channel with APRS RX, every incoming Digi data frame is parsed as GPS and none reaches the SMS inbox. This is a firmware choice of one data mode per active channel, so a patched firmware could fix it. | seen; "patchable" inferred |
+
+## Main, sub and dual watch (Q4)
+
+| # | Fact | Mark |
+|---|---|---|
+| F25 | Dual watch (`FUN_080632c0`) runs only when Sub Channel (`settings+0x2D`) is on (`FUN_0805a38e`). On each hop it flips the active side (`FUN_0806324c`) and re-applies the whole channel (`FUN_08016112`), data mode included. | seen |
+| F26 | Data mode therefore follows the side being listened to: VFO B with APRS RX on is in mode 3 while the radio listens on B, and VFO A with APRS RX off is in SMS mode while it listens on A. | seen |
+
+## Transmit gates (Q2, Q3)
+
+| # | Fact | Mark |
+|---|---|---|
+| F27 | `FUN_0808521a` allows Digi data TX only when the **main** channel is type 1 (D-Digital) or 3 (D+A TX D). A-Analog and A+D TX A fail. | seen |
+| F28 | Contact-menu actions (`FUN_0804c8bc`: Call Alert, Get GPS Info, Radio Check, Remote Monitor, Kill, Wake, Get Distance) go through F27 and show "Form Error!" when it fails. | seen |
+| F29 | Hot keys (`FUN_0805de58`, 12-byte records at `0x20008604`: byte 2 Ana/Digi, byte 3 Digi call type, byte 4 call index, byte 8 text index): Hot Text (3), Status Message (5) and Call Tip (4) go through F27. Group, Private and All Call need a main channel type other than 0. The Ana quick call needs main type 0. A failed key aborts silently (`FUN_0805dd08`). | seen |
+| F30 | The side key "Call" (code 6, Ana 2Tone/5Tone/DTMF) works only when the main channel is type 0 (`FUN_08010c3a`). | seen |
+| F43 | The SMS menu send (`FUN_08054356`, `FUN_08056fb0`, carved from the undecompiled region `0x08053e92..0x08059918`) calls F27. Pass shows "Sending / Message ..." and sends (`FUN_080850d8`). Fail shows "Form Error!" and sends nothing. | seen |
+| F44 | F27 has one bypass: when runtime flag `0x20012778+0x11` bit 0 is set and the active side is the main side, it returns `FUN_080828b4()` for the active channel. Mixed channels then pass while their live state (`0x20001220`) is 1 or 2. `FUN_080888f6` sets the flag when a DMR call of type 2 or `0x13` arrives and clears it when the call ends. An idle A+D TX A main still fails. | seen; "call in progress" meaning inferred |
+| F45 | Receive: `FUN_08067204` drops every DMR event when the active channel is A-Analog (`type & 3 == 0`). For types 1, 2 and 3 the events pass, but on an A+D TX A channel it then asks `FUN_080828b4` ("is the radio live Digi?"), which already answers no once an ack was loaded or received (F62). Stock therefore acknowledges a Digi SMS on A+D TX A and never shows it. | seen, emulated |
+| F46 | Digi Call Tip receive on A+D TX A: stock never finishes it for the same reason. | emulated |
+
+## Digi APRS beacon (Q4)
+
+| # | Fact | Mark |
+|---|---|---|
+| F31 | Timed beacon `FUN_080704b2`: it fires only while the active side is the main side and the radio is idle (`FUN_0805b738`). Its type comes from the **main** channel's byte `0x35`: 1 Analog sends `FUN_08070284`; 2 Digital runs `FUN_0806f158` then `FUN_0806f794`. | seen |
+| F32 | `FUN_0806f158` loads the report channel into the buffer at `0x20004938`, from report slot `main[0x38]` at `0x2000a5ac+0x40`. Value 4002 copies the main channel ("Current Channel"); 4000 and 4001 load VFO A and VFO B (`FUN_08022a56(0/1)`); other values below 4003 load that channel number (`FUN_080227ce`). 4003 and above clear the type to Analog, so the beacon is refused. | seen; the VFO A/B meaning of 4000/4001 inferred |
+| F33 | `FUN_0806f794` refuses unless the report channel is type 1 or 3. It swaps the active side's channel pointer to the report buffer (`FUN_0806f3ce`) and sets data mode 3. It sends an NMEA `$GPRMC` text payload, or a binary format when `FUN_08085704` returns non-zero. Then it restores the channel and the data mode. | seen |
+| F34 | The PTT-release beacon (`FUN_08070336`) reads the **active** side's bytes `0x35`, `0x36` and `0x37`. | seen |
+| F47 | Period: after each timed beacon `FUN_08070454` reloads the countdown `0x20000e76` with `auto_tx_interval` (APRS `0x0B`) × 30 + 1. The RTC interrupt handler (vector 19, IRQ 3 on GD32F30x) decrements it once per second while the radio is idle, and the beacon fires at 1. So the period is `auto_tx_interval` × 30 s: 2 min is value 4. | seen; 1 s tick inferred from the vector |
+| F48 | The countdown re-arms only if the main channel's `0x35` is not Off, `auto_tx_interval` is not 0, and there is a GPS fix (`0x2000081f`) or Fixed Location Beacon (APRS `0x0D`) is on. Otherwise it is zeroed and no timed beacon is sent. | seen; GPS-fix meaning of `0x2000081f` inferred |
+| F49 | The manual interval (APRS `0x0A`) loads a separate lockout `0x20000e78` after a PTT-release beacon. | seen |
+| F35 | The beacon writes the Digi report slot (APRS `0x79+n`, the lib's `digital_report_slot_n`; 0 keeps the channel's slot, 1 TS1, 2 TS2) into bit 0 of channel byte `0x21` (`FUN_0806f3ce`). | seen |
+
+## Channel byte 0x21, bits 0 and 1
+
+| # | Fact | Mark |
+|---|---|---|
+| F39 | Bit 0 is the **time slot** (0 TS1, 1 TS2). The radio's channel menu, case `0x1d` of `FUN_08018ab6`, writes bit 0 and then calls `FUN_08083738`, which programs call parameter `0x14` as bit0+1. The Digi report slot is also written into bit 0 (F35). | seen |
+| F40 | Bit 1 is **SMS confirmation**. `FUN_080838e6` copies it into data parameter 9 (confirmed data). Channel byte `0x09` bit 6 (call confirmation) feeds the same parameter through `FUN_0808395c`. | seen |
+| F41 | anytone-lib has the two swapped: `channel.cpp` decodes and encodes time slot as bit 1 and SMS confirmation as bit 0. A channel marked TS2 in the lib lands on the radio as TS1 with SMS confirmation on. | seen |
+
+## Side keys (Q5)
+
+| # | Fact | Mark |
+|---|---|---|
+| F36 | Key-function codes, from the menu table at `0x080a65c8`: Off 0, Volt 1, Tx Power 2, TalkAround 3, Reverse 4, Digi Encrypt 5, Call 6, VOX 7, VFO/MR 8, Sub PTT 9, Scan 10, SMS 15, GPS Info 17, Monitor 18, Main CH Switch 19, Hot Key 1-6 20-25, Ranging 35, Roaming 36, CH Ranging 37. | seen |
+| F37 | Sub PTT is recognized only as a PF1, PF2 or PF3 **short** press (`FUN_08010cfc` reads `settings+0x10..0x12`). | seen |
+| F38 | `FUN_080630e0` → `FUN_08062f56` makes the sub channel the transmit channel and re-applies it. `FUN_0802a176` wraps it and waits for the radio to settle. | seen |
+| F50 | `FUN_08012b66` is the Sub PTT action: with Sub Channel off it shows "Sub Chan / Off!" and stops; otherwise it calls `FUN_0802a176` and transmits on the sub channel in that channel's own mode. | seen; the binding to key code 9 inferred (no direct caller) |
+| F51 | `FUN_08013eb8` (likely LastCall Reply) refuses with "Not Work / In Ana!" when the target side is A-Analog, and switches transmit to the sub when the target side is the sub. | seen; the key binding inferred |
+
+## CH Ranging (Q6)
+
+| # | Fact | Mark |
+|---|---|---|
+| F52 | `FUN_0805b850` arms ranging on the main channel, or on the sub when Sub Channel is on, if that channel has `0x34` bit 0 and is type 1 or 3. The timer is `settings[0xB5]` × 10. | seen |
+| F53 | `FUN_0805b9e4` fires it: for the sub it calls `FUN_0802a176` (transmit on the sub), sends the request (`FUN_0805da0a`) and shows "Get Distance:". Each run is an unattended Digi data transmission. | seen |
+
+## DMR data layer
+
+| # | Fact | Mark |
+|---|---|---|
+| F54 | The whole DMR data-link layer runs in this MCU code. The baseband chip only modulates and demodulates, and raises flags that `FUN_08085b3e` polls. | seen |
+| F55 | Data header: DPF is the low nibble of byte 0 (1 response, 2 unconfirmed, 3 confirmed, 13 short data); SAP is the high nibble of byte 1. SAP 3 is AnyTone Digi GPS, 4 is IP data (Digi SMS in M-SMS and DMR Standard format), 10 is Digi H-SMS, 12 is SMS Format 3. The header arrives before any data block, so the kind of message is known in time to pick a parser. | seen, emulated |
+| F56 | `FUN_08090220` handles every received frame and calls the header parser `FUN_0808f02a` at `0x080908A6`, its only caller. The parser reads the data mode (`0x2000FE50`) to decide how to unpack the blocks. `FUN_080882b2(0x21)` derives the parse flags and the payload offset from a new mode. | seen |
+| F57 | Commands to the stack go through a queue: `FUN_08066b48(cmd, p2, p3, p4)` adds one, `FUN_08066c96` takes one and runs `FUN_0808c80a`. (0, state, type) changes the state, 5 ends a call, 7 switches Digital Monitor, 0x13 ends a transmission. `FUN_08066bd4()` queues (0, 0, 0). | seen |
+| F58 | A command that fails stays in the queue. After 10 failures in a row the firmware restarts the radio through the watchdog (`FUN_08066c96` → `FUN_0807c618`). The watchdog runs only for such restarts. | seen |
+| F59 | `FUN_0808944a(state, type)` starts a state: state 2 is transmit. Types: 2 and 0x13 Digi voice, 4 Digi SMS or Digi GPS, 5 and 7 the two acks of a Digi SMS, 6 a negative answer, 0x23 Digi Call Tip, 0x17 its reply. | seen, emulated |
+| F60 | `FUN_0808c170(group, index, 0, ptr, len)` writes parameters. Group 1: 4 target ID, 5 own ID, 0x13 private (0xff) or group (0xfe), 0x14 time slot, 3 color code. Group 2: 0x21 data mode, 9 SMS confirmation. Group 6: payload. | seen |
+
+## Ana or Digi on a mixed channel
+
+| # | Fact | Mark |
+|---|---|---|
+| F61 | `FUN_080828b4()` answers "is the radio live Digi?": always yes on D-Digital, always no on A-Analog. On mixed channels it depends on the live state `0x20001220`: 1 Digi and 2 Digi hold say yes, 0 idle and 3 Ana say no; on D+A TX D idle says yes. | seen |
+| F62 | `FUN_0808df84` sets live to 0 as soon as an SMS ack (type 5 or 7) is loaded for sending, and the same happens when one is received. The app layer (`FUN_08067204`) and the RF switch-off (`FUN_080846f0`) ask F61 afterwards and take the Ana branch. This is why stock loses a Digi SMS on A+D TX A. | seen, emulated |
+| F63 | After a Digi burst the channel stays Digi for a hold time: `FUN_080888ae` sets live 2 and 300 × 10 ms at `0x20001144`. `FUN_0808499e` counts down and returns to mixed through `FUN_0808cd78`. During the hold an Ana carrier is not opened. | seen, emulated |
+| F64 | A carrier without Digi sync for 360 ms (`0x2000115e`) is taken as Ana by `FUN_08084878`, which opens the speaker path. If the channel is still live Digi at that moment it closes the receiver once more and waits for the next carrier report, so a voice that started within 3 s of the radio's own beacon is heard late or never. | seen, emulated |
+| F65 | The speaker on an A+D channel opens when Ana audio is requested and either the squelch mode is carrier or the tone matched: 5 matching polls to open, 90 misses to close (`FUN_08009112`, `FUN_080081a8`). The channel's tone squelch is honoured. | seen, emulated |
+| F66 | RF is switched by `FUN_0806177e(code)` (through the RF task) or directly by the stack through `FUN_080846f0`. Switch-off code 9 sends the Ana squelch tail for 250 ms, code 5 stops at once. | seen |
+| F67 | The RF chip gets the same register and pin writes for a Digi SMS, a Digi Call Tip or a Digi GPS burst on an A+D TX A channel as on a D-Digital channel, with live set to 2 before the burst. | emulated |
+
+## Pending sends, keys and PTT
+
+| # | Fact | Mark |
+|---|---|---|
+| F68 | `0x20000b89` is not 0 from the start of an own Digi send until its result. While it is set the radio ignores PTT and every key except Exit, and does not announce incoming texts. A send gets 5 tries, 7.5 s apart (`FUN_08084d30`), so it lasts up to 37.5 s when nobody answers. | seen, emulated |
+| F69 | The result is delivered as an internal key event 0x1C. The key handler `FUN_08010f0a` drops any event while PTT is down. If the answer comes while PTT is held, the event is lost, `0x20000b89` stays set and PTT stays dead until Exit is pressed. Stock does this on D-Digital too. | seen, emulated |
+| F70 | The main loop (`0x08029cb0`) scans the keys and runs the timed beacon one after the other. A PTT press during a beacon is noticed when the beacon is over; it is late, not lost. | seen |
+| F71 | Key functions are dispatched through two tables, normal at `0x200001b4` and release at `0x20000298`, indexed by the function code (F36). Monitor (18) is held: the press opens it (`FUN_080132d6`), the release closes it (`FUN_08013344`). | seen, emulated |
+| F72 | Digital Monitor (code 28, `FUN_0801357a`) steps `0x2000817d` through 0 off, 1 single slot, 2 double slot. | seen, emulated; slot names from the menu |
+
+## Two VFOs
+
+| # | Fact | Mark |
+|---|---|---|
+| F73 | With Sub Channel on, the radio changes side about every 120 ms: 77 to 83 changes in 10 s, half the time on each side, for all 16 combinations of channel types. | emulated |
+| F74 | During the first 80 ms on a side (`FUN_08061a66`) two polls of the signal strength and of register 0x1c bit 0 decide whether it stays; a signal extends the stay to 2.2 s. | seen, emulated |
+| F75 | The simulator agrees with that behaviour only when the RF chip reports a carrier 50 to 60 ms after it appears. With that delay a radio that hops catches 8 of 8 Ana calls and 2 to 3 of 8 to 13 Digi GPS bursts; without hopping it catches all of them. | emulated |
+
+## Beacon, continued
+
+| # | Fact | Mark |
+|---|---|---|
+| F76 | The timed beacon waits while the speaker is open, while a send is pending and while PTT is down (`FUN_0805b738`). | seen |
+| F77 | One Digi GPS burst is a header and 8 blocks, about 0.54 s. It is sent once. | emulated |
+| F78 | Fixed Location Beacon (APRS `0x0D`, `0x2000a5b9`) not 0: `FUN_0806f794` sends stored location N instead of the GPS fix (`FUN_0806e308`). The factory content is a point in China, 34.2 N 108.8 E. | seen |
+| F79 | Report channel value 4002 (Current Channel) is refused silently on an A+D TX A channel (F32, F33). The report slot must name a D-Digital channel. | seen, emulated |
+
+## Update mode and flash
+
+| # | Fact | Mark |
+|---|---|---|
+| F80 | Vendor procedure: turn GPS and APRS off in the menu; hold PTT + PF3 while switching on, the red LED blinks; CPS > Tool > Firmware and Icon Update, open the `.spi`, Write; then hold PTT + PF1 while switching on and confirm the MCU reset; set the date, reload the codeplug. | seen in the vendor's PDF |
+| F81 | The only code in the image that writes MCU flash is `FUN_0807cebe`, and it writes `0x080F5800` to `0x080FFFFF` (pictures and voice data). Nothing in the application can rewrite the program, so update mode is in the bootloader below `0x08004000` and does not depend on the application. | seen; the conclusion inferred |
+| F82 | The image holds no CRC unit address, no CRC32 polynomial and no image length; the only reference to its end address is the linker's region table. `.CDI` and `.spi` hold no checksum. | seen |
+| F83 | Whether the bootloader checks the image beyond address and length. | unknown |
+| F84 | "This is Boot Mode for Sct!!!" (`FUN_08041f58`) is the baseband chip's update mode, entered with # + the orange key. It has nothing to do with this firmware. | seen |
+| F85 | `0x08096304` to `0x0809696E` holds µC/OS-II message-queue functions that nothing calls or points to. The literal pool at `0x080963C8` to `0x080963D7` is shared with code that is used. | seen |
+
+## More RAM
+
+| Address | Meaning |
+|---|---|
+| `0x20008160`, `0x20008161` | main side (0 A, 1 B), Sub Channel on |
+| `0x20004938` | report channel record, active during a timed beacon |
+| `0x2000fb48` | work mode: 1 A-Analog, 4 D-Digital or D+A TX D, 3 A+D TX A |
+| `0x2001277a` | chip mode confirmed: 0x10 mixed, 4 Digi |
+| `0x20001220`, `0x20001144` | live state, hold countdown (10 ms) |
+| `0x20012778`, `0x2001277b`, `0x2001277c` | stack state (0 idle, 1 receive, 2 transmit), phase, type |
+| `0x2000f648`, `+3`, `+4` | the app layer's copy of state, phase and type |
+| `0x200081f7` | SMS Format: 0 M-SMS, 1 H-SMS, 2 DMR Standard, 3 Customer |
+| `0x200082f8`, `0x2000ab4a` | last received text, last received position |
+| `0x20000b42`, `0x20000b43`, `0x20000b40` | send result, tries left, retry timer (0.1 s) |
+| `0x20000bc4` | after a burst starts, Exit is ignored for 1 s (10 ms steps) |
+| `0x200001b1`, `0x20000902`, `0x20000903` | RF transmitting, PTT down, Sub PTT down |
+| `0x20000d00`, `0x20000d96` | commands queued, failures in a row |
+| `0x2000003a`, `0x2000003e`, `0x20000038` | Ana audio requested, speaker on, tone matched |
+| `0x20000951`, `0x20000b00` | screen (0 main, 13 menu), menu page |
+| `0x2000a5ec`, `0x2000a5fc`, `0x2000a61c` | Digi report: 8 channels, 8 target IDs, 8 call types |
+
+## Questions
+
+| # | Question | Answer | Mark |
+|---|---|---|---|
+| Q1 | Why does Digi APRS RX on a channel stop Digi SMS RX? | One data mode per active channel. APRS RX selects mode 3, and in mode 3 every Digi data frame is parsed as GPS (F20-F24). | seen |
+| Q2 | Can an A+D TX A channel send Digi SMS, Hot Text and Call Alert? | No: Call Alert, Hot Text, Status and the contact-menu actions all need the main channel to be D-Digital or D+A TX D (F27-F29). | seen |
+| Q2b | Can an A+D TX A channel receive Digi SMS and Call Alert? | Not on stock: the SMS is acknowledged but not shown, the Call Alert does not ring (F45, F46, F62). The patch fixes both. | emulated |
+| Q3 | Does the Ana quick call (2Tone) work on an A+D channel? | No: the hot key and the side key both need the main channel to be A-Analog (F29, F30). | seen |
+| Q4 | Do the Digi APRS beacon and Digi APRS RX work on VFO B as sub? Which channel do hot keys send on? | APRS RX: yes, while dual watch listens on B (F25, F26). Timed beacon: set on the **main** channel, sent on its report channel, which can be any channel or VFO B (F31-F33). Hot keys: the main channel (F27, F29). | seen |
+| Q5 | What does Sub PTT do? | PF1, PF2 or PF3 short press only (F37). Needs Sub Channel on, then transmits on the sub channel in that channel's mode (F50). | seen |
+| Q6 | Does CH Ranging run on VFO B as sub, and does it touch SMS? | Yes, it runs on the sub and transmits a Digi request there on a timer (F52, F53). It adds airtime; keep it off. | seen |

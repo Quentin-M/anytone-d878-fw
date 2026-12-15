@@ -1,0 +1,226 @@
+{
+ "stock_sha256": "8f840cfcfc1bb9acab65429ced211481eeb80079725ec46cf225afce071afeeb",
+ "patched_sha256": "98cd171c9bec15e46f36c5f04a5bf65d163c7501f7433daabe06b3c4528eb0d3",
+ "length": 931392,
+ "base": "0x08004000",
+ "functions": {
+  "digi_send_allowed": "0x080963D8",
+  "hotkey_ready": "0x0809640E",
+  "tx_start": "0x08096424",
+  "retry_due": "0x08096464",
+  "burst_is_digi": "0x080964A0",
+  "msg_is_digi": "0x080964BC",
+  "rx_route": "0x080964DE",
+  "ptt_first": "0x08096544",
+  "ptt_voice": "0x08096598",
+  "ana_carrier": "0x080965F4",
+  "rx_live": "0x08096610"
+ },
+ "changes": [
+  {
+   "at": "0x080963D8",
+   "what": "patch code",
+   "new": "924b1b681b7a03f00303022b01d0eef718bf8f4b1b78032b0bd18e4b1b78012b07d18d4b1b788d4a12789a4201d10020704701207047854b1b681b7a03f00303022b01d0ecf74aba01207047022819d1834b1b78032b15d1072906d1814b1b7893b9814b1b787bb907e0232905d01a2908d87e4bcb40db0704d013b5f2f72bfabde81340f2f7f5bf00207047744b1b78032b17d16e4b1b78032b13d16d4b1b78012b0fd1724b1b7863b1724b1a88012a08d1714a1178022904d3013911704b2119807047eef748bc6c4a654b1b78032b09d11378072b18bf172b04d1684b1420186000e0674a684b1b681b7a03f00303022b06d11278042a03d3132a01d001207047ecf7ebb910b50446594b1b7843bb5d4b1b685d4a934223d0207800f00f00617809090d280cd00238012819d8042909d0032915d193f821309b0611d5032007e00a290dd1524b18780130032828bf0420504b1978884203d018702120f1f7bcfe2046bde81040f8f773bd10b5374b1b681b7a03f00303022b1dd13c4b1b78d3b14ff49674444b1b78374a12781343304a1278022a08bf012323b1022000f0cbff013cefd13d4b1b780d2b02d0c5f7a4f801e0c5f71afdbde81040ccf7e0b910b5314b1b681b7a03f00303022b03d0bde81040ecf782b94ff496741c4b1b78013b012b14d81b4b1b78012b0bd1234b1b78022b07d0132b05d0013c03d0022000f09affeae7f6f7cbfb1020c3f71eff234b1b78102bf6d1002010bd1a4b1b681b7a03f00303022b01d0ecf757b9084b0320187000207047094b1b78032b02d1084b1b780bb9f4f759bd7047dc030020201200207827012060810020b80c002048fb002002090020b101002010006006890b0020400b0020430b00207c270120441100204cf60020e403002038490020f781002050fe0020000d0020510900207a270120",
+   "length": 676,
+   "old_sha256": "7fd4b13f274b688bb30f95ef67bf03b0c23d044d80c325e7278a6a7210327b03"
+  },
+  {
+   "at": "0x0804D15C",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "49f03cf9",
+   "old": "38f05df8"
+  },
+  {
+   "at": "0x0805455C",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "41f03cff",
+   "old": "30f05dfe"
+  },
+  {
+   "at": "0x08054C92",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "41f0a1fb",
+   "old": "30f0c2fa"
+  },
+  {
+   "at": "0x08054D20",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "41f05afb",
+   "old": "30f07bfa"
+  },
+  {
+   "at": "0x08054EBA",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "41f08dfa",
+   "old": "30f0aef9"
+  },
+  {
+   "at": "0x08057010",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "3ff0e2f9",
+   "old": "2ef003f9"
+  },
+  {
+   "at": "0x08057098",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "3ff09ef9",
+   "old": "2ef0bff8"
+  },
+  {
+   "at": "0x08058030",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "3ef0d2f9",
+   "old": "2df0f3f8"
+  },
+  {
+   "at": "0x080580BC",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "3ef08cf9",
+   "old": "2df0adf8"
+  },
+  {
+   "at": "0x08058840",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "3df0cafd",
+   "old": "2cf0ebfc"
+  },
+  {
+   "at": "0x080588C8",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "3df086fd",
+   "old": "2cf0a7fc"
+  },
+  {
+   "at": "0x080589C4",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "3df008fd",
+   "old": "2cf029fc"
+  },
+  {
+   "at": "0x08058B7E",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "3df02bfc",
+   "old": "2cf04cfb"
+  },
+  {
+   "at": "0x08058C06",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "3df0e7fb",
+   "old": "2cf008fb"
+  },
+  {
+   "at": "0x08058D06",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "3df067fb",
+   "old": "2cf088fa"
+  },
+  {
+   "at": "0x08058D8E",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "3df023fb",
+   "old": "2cf044fa"
+  },
+  {
+   "at": "0x08059614",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "3cf0e0fe",
+   "old": "2bf001fe"
+  },
+  {
+   "at": "0x0805969C",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "3cf09cfe",
+   "old": "2bf0bdfd"
+  },
+  {
+   "at": "0x0805E580",
+   "what": "digi_send_allowed (was FUN_0808521a)",
+   "new": "37f02aff",
+   "old": "26f04bfe"
+  },
+  {
+   "at": "0x0805E5E8",
+   "what": "hotkey_ready (was FUN_080828b4)",
+   "new": "37f011ff",
+   "old": "24f064f9"
+  },
+  {
+   "at": "0x0808C8D2",
+   "what": "tx_start (was FUN_0808944a)",
+   "new": "09f0a7fd",
+   "old": "fcf7bafd"
+  },
+  {
+   "at": "0x0808A982",
+   "what": "tx_start (was FUN_0808944a)",
+   "new": "0bf04ffd",
+   "old": "fef762fd"
+  },
+  {
+   "at": "0x08029D30",
+   "what": "retry_due (was FUN_08084d30)",
+   "new": "6cf098fb",
+   "old": "5af0feff"
+  },
+  {
+   "at": "0x080675A6",
+   "what": "msg_is_digi (was FUN_080828b4)",
+   "new": "2ef089ff",
+   "old": "1bf085f9"
+  },
+  {
+   "at": "0x080681F8",
+   "what": "msg_is_digi (was FUN_080828b4)",
+   "new": "2ef060f9",
+   "old": "1af05cfb"
+  },
+  {
+   "at": "0x08084788",
+   "what": "burst_is_digi (was FUN_080828b4)",
+   "new": "11f08afe",
+   "old": "fef794f8"
+  },
+  {
+   "at": "0x080908A6",
+   "what": "rx_route (was FUN_0808f02a)",
+   "new": "05f01afe",
+   "old": "fef7c0fb"
+  },
+  {
+   "at": "0x0802AAFA",
+   "what": "ptt_first (was FUN_08062958)",
+   "new": "6bf023fd",
+   "old": "37f02dff"
+  },
+  {
+   "at": "0x0802A366",
+   "what": "ptt_voice (was FUN_080828b4)",
+   "new": "6cf017f9",
+   "old": "58f0a5fa"
+  },
+  {
+   "at": "0x0802A564",
+   "what": "ptt_voice (was FUN_080828b4)",
+   "new": "6cf018f8",
+   "old": "58f0a6f9"
+  },
+  {
+   "at": "0x080848E0",
+   "what": "ana_carrier (was FUN_080828b4)",
+   "new": "11f088fe",
+   "old": "fdf7e8ff"
+  },
+  {
+   "at": "0x0808B64E",
+   "what": "rx_live (was FUN_0808b0d4)",
+   "new": "0af0dfff",
+   "old": "fff741fd"
+  },
+  {
+   "at": "0x0808B702",
+   "what": "rx_live (was FUN_0808b0d4)",
+   "new": "0af085ff",
+   "old": "fff7e7fc"
+  }
+ ]
+}
