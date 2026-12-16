@@ -4,11 +4,12 @@ A 680-byte patch for the stock V4.00 firmware. With it, one A+D TX A channel on 
 receives Ana voice, Digi SMS, Digi GPS and Digi Call Tip. The repository also holds the simulator that
 tests the patch and the facts it rests on.
 
-**Status: passes in the simulator, flashed on one radio (2026-12-16), radio checks open.** The simulator runs the
-real firmware code of two radios against each other. The baseband chip, the RF chip and the air are models. On the
-radio the patched image went in with `anytone-cli firmware` (anytone-cps PR #22): every block acknowledged, the radio
-starts and answers the programming protocol. Whether the patched code does its job is for the radio checks in
-`docs/PATCH_DESIGN.md`.
+**Status: passes in the simulator; flashed on one radio (2026-12-16), where the Digi SMS, PTT and Digi Call Tip checks
+pass. The checks that need two radios wait for the second one.** The simulator runs the real firmware code of two
+radios against each other. The baseband chip, the RF chip and the air are models. The patched image went into the radio
+with `anytone-cli firmware` (anytone-cps PR #22) in about 50 s, every block acknowledged, the codeplug untouched. Then
+the Digi SMS menu sent instead of showing "Form Error!", PTT during the send went out as Ana voice, and PF2 sent a Digi
+Call Tip. The list of checks and their results is in `docs/PATCH_DESIGN.md`.
 
 ## What it solves
 
@@ -59,6 +60,8 @@ flashing and checking one radio, then two.
 - The 28 regression cases on the other channel types match stock, except the four that now work.
 - The baseband chip and the RF chip get the same parameters on A+D TX A as on a channel where stock sends Digi data.
 - Stack depth at every hooked function does not grow.
+- On a radio: the Digi SMS menu, PTT during a send and the PF2 Digi Call Tip behave as the simulator says. Stock shows
+  "Form Error!" for the first, so the patched code is what runs.
 
 The random runs found four behaviours that belong to stock. Each has a control on the stock image, and the patched image
 shows it the same way (`bench/par.py work/fw400_patched.bin same`, `real_dualhop`, `real_beaconwait`); none is caused
@@ -88,6 +91,7 @@ Results per build and the other two are in the Proof section of `docs/PATCH_DESI
     bench/run.sh work/fw400_patched.bin sms v                # with the full trace
     bench/par.py work/fw400_patched.bin sms gps calltip mix  # several at once
     bench/par.py work/fw400_patched.bin all                  # the whole suite
+    python3 tools/kitchen_names.py rename docs/names-uvii.tsv < work/decomp.c > work/decomp-named.c   # names in the decompile
 
 Needs macOS or Linux with clang, Python 3.10+ and Ghidra 12.2 (`GHIDRA_HEADLESS=...` if it is not on
 the PATH). `setup.sh` takes about 5 minutes. Flashing uses `anytone-cli firmware` from anytone-cps PR #22, a serial flasher that does not need Windows.
@@ -105,6 +109,8 @@ Make `work/settings.bin` first (it stays out of git):
     patch/                    the patch (Thumb-2), its linker and checks, the byte table
     bench/                    the simulator: two radios, real firmware code, 69 scenarios
     ghidra/  tools/           analysis scripts: decompile, find callers, disassemble
+    docs/names-uvii.tsv       844 function names of the anytone878_kitchen project (MIT) on our image;
+                              tools/kitchen_names.py makes it and renames a decompile with it
     firmware/  work/          not in git: the vendor's image and everything derived from it
 
 ## Words

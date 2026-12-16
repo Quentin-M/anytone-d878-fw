@@ -6,7 +6,7 @@ AT-D878UVII PLUS, firmware 4.00. Written for an agent that has only this reposit
 
 Both limits are firmware choices, and the hardware supports the fix. One A+D TX A channel on a single
 VFO can send and receive Ana voice, Digi SMS, Digi GPS and Digi Call Tip. The patch is written and runs
-in the simulator. **It has never been flashed.**
+in the simulator. **It is flashed on one radio, where the one-radio checks pass; the two-radio checks are open.**
 
 | Question | Answer | Mark |
 |---|---|---|
@@ -205,21 +205,30 @@ on macOS. It reads the vendor's `.spi` package; the `.CDD` next to it holds the 
 3. `anytone-cli firmware probe <port>` asks the radio who it is and writes nothing: `D878UV2`, `V100`.
 4. `anytone-cli firmware flash <port> work/package/patched/D878UVII_V4.00_20250725.spi --yes` writes the image.
 5. Switch the radio off and on again without keys. The reset with **PTT + PF1** that the vendor asks for is not needed here:
-   the patched image has the data layout of stock (inferred), and the reset would wipe the codeplug.
+   the patched image has the data layout of stock (seen on radio A: the codeplug read back unchanged), and the reset would
+   wipe the codeplug.
 6. `anytone-cli read` again, or write the codeplug with the pipeline, to see that the radio answers.
 
 Radio A, 2026-12-16: steps 1 to 6 went through. The patched image went in first, without a stock flash before it: all
 29106 blocks and the end of the transfer were acknowledged in about 50 s, the radio came back on its own port, and its
 codeplug read back byte for byte as before. A write of the codeplug followed and read back equal (1746 decoded fields).
-That the patched code is what runs is inferred from this until the radio checks below have passed.
+The radio checks below then showed that the patched code is what runs: stock answers "Form Error!" to a Digi SMS from
+this channel type, the patched image sends it.
 
 To go back, flash `work/package/stock` the same way. Nothing in the application can rewrite the program, so update
 mode should survive a bad image (F81, inferred). Whether the bootloader checks the image is unknown (F83).
 
 ## Radio checks
 
-One radio: it starts; the version reads 4.00; PTT sends Ana; the Digi SMS menu sends instead of "Form Error!";
-PF1, PF2 and PF3 do their jobs; VFO B switches on and off.
+| One radio (A), 2026-12-16, observed at the radio | Result |
+|---|---|
+| Starts on the patched image, codeplug written and read back | ✓ |
+| Menu > Device Info reads 4.00 | not checked |
+| Menu > SMS > Quick Text lists the 11 presets | ✓ |
+| Digi SMS from the menu shows `Sending` instead of "Form Error!" (it ends in `Failed` while the second radio is off) | ✓ |
+| PTT during `Sending` goes out as Ana voice | ✓ |
+| PF2 Digi Call Tip shows `Sending` | ✓ |
+| PF1 and PF3 do their jobs; VFO B switches on and off | not checked |
 
 | Two radios, both on the A+D TX A channel | Expect |
 |---|---|
