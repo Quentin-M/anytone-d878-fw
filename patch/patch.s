@@ -297,7 +297,8 @@ ptt_voice:
     b       2b
 3:  bl      FUN_0808cd78            @ stock: live = 0
     movs    r0, #0x10
-    bl      FUN_0805a424            @ stock: back to mixed, wait until the chip confirms
+    bl      FUN_0805a424            @ stock: back to mixed, wait until the chip confirms (it gives up after 10 s)
+    b       9f                      @ then talk in any case, as stock does
 8:  ldr     r3, =CHIP_MODE          @ a cancelled Digi send leaves live = 0 with the chip still in Digi
     ldrb    r3, [r3]
     cmp     r3, #0x10

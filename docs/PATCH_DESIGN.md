@@ -24,15 +24,15 @@ Do the steps in order. Stop and report when a check fails; never adjust a test t
 
 | Step | Do | Check |
 |---|---|---|
-| 1 | `./setup.sh <vendor zip>` | stock sha256 ends `71afeeb`, about 3125 functions |
-| 2 | `sh patch/build.sh` | `34 changes`, patched sha256 `98cd171c9bec15e46f36c5f04a5bf65d163c7501f7433daabe06b3c4528eb0d3`, `suspicious: 0` |
-| 3 | `bench/par.py stock red` | fails: this is what the patch adds |
-| 4 | `bench/par.py work/fw400_patched.bin all` | `fail=0` |
+| 1 | `./setup.sh <vendor zip>`, 5 minutes | `firmware/fw400.bin: OK`, about 3130 functions |
+| 2 | `sh patch/build.sh` | `34 changes`, patched sha256 `4abbd30c830a9e10ea8b5585df8613740197263d8494a1fb1bd0a8b43e4d947d`, `suspicious: 0` |
+| 3 | `bench/par.py stock red`, then `bench/par.py stock sameref` | `red` fails: this is what the patch adds. `sameref` passes: this is what stock does by itself |
+| 4 | `bench/par.py work/fw400_patched.bin all`, then the same with `slow` (the baseband chip needs 100 ms per mode change) and `same` | `fail=0` |
 | 5 | `bench/par.py work/fw400_patched.bin real` (needs `work/settings.bin`) | `fail=0` |
 | 6 | `bench/run.sh <image> regress` on both images, then `bench/compare_log.py` | only the `g` cases of types 1 and 3 differ: Digi SMS now works with APRS RX on |
 | 7 | `python3 patch/package.py` | every changed byte is in `patch/table.json` |
 | 8 | Codeplug changes (below) | **owner's go needed** |
-| 9 | Flash one radio, then the one-radio checks | **owner's go needed**, owner at the radio |
+| 9 | Flash one radio with `anytone-cli firmware`, then the one-radio checks | **owner's go needed**, owner at the radio |
 | 10 | Flash the second radio, then the two-radio checks | **owner's go needed** |
 
 ## Why stock fails
@@ -79,9 +79,9 @@ channel type first and jumps to the stock function for any type other than A+D T
 | `msg_is_digi` | `0x080964BC` | A message of type 4 or higher, except 0x13, is Digi, whatever the live state says. |
 | `rx_route` | `0x080964DE` | Pick the data mode from each header: SMS gets the mode of the SMS Format, GPS gets mode 3 if APRS RX is on. Leave it alone while an own send is pending or the report channel is active. |
 | `ptt_first` | `0x08096544` | PTT wins over an own pending Digi send: let the burst finish (3 s at most), then cancel as the Exit key does. |
-| `ptt_voice` | `0x08096598` | PTT is always Ana. Let a Digi data burst on air finish (3 s at most), then make sure the baseband chip has confirmed mixed mode (`0x2001277a` = 0x10) before the RF opens. The live state alone is not enough: cancelling a send leaves it at 0 with the chip still in Digi. |
-| `ana_carrier` | `0x080965F4` | 0.36 s of carrier without Digi sync is Ana voice: open the speaker now, also during a Digi hold. |
-| `rx_live` | `0x08096610` | A burst that begins while PTT is down must not turn the transmission to Digi. |
+| `ptt_voice` | `0x08096598` | PTT is always Ana. Let a Digi data burst on air finish (3 s at most), then have the baseband chip confirm mixed mode (`0x2001277a` = 0x10) before the RF opens; the stock wait gives up after 10 s. The live state alone is not enough: cancelling a send leaves it at 0 with the chip still in Digi. |
+| `ana_carrier` | `0x080965F6` | 0.36 s of carrier without Digi sync is Ana voice: open the speaker now, also during a Digi hold. |
+| `rx_live` | `0x08096612` | A burst that begins while PTT is down must not turn the transmission to Digi. |
 
 `rx_route` also acts on D-Digital and D+A TX D, so those channels receive Digi SMS with APRS RX on too.
 
@@ -91,7 +91,7 @@ inside stock locks, so they take none; only `ptt_first` and `ptt_voice` may slee
 
 ## Change table
 
-Code block: 1 change at `0x080963D8`, 676 bytes. Redirected calls, 33 of them, from `patch/table.json`:
+Code block: 1 change at `0x080963D8`, 680 bytes. Redirected calls, 33 of them, from `patch/table.json`:
 
 | At | New target | Was | Old bytes | New bytes |
 |---|---|---|---|---|
@@ -125,54 +125,93 @@ Code block: 1 change at `0x080963D8`, 676 bytes. Redirected calls, 33 of them, f
 | `0x0802AAFA` | `ptt_first` | `FUN_08062958` | `37f02dff` | `6bf023fd` |
 | `0x0802A366` | `ptt_voice` | `FUN_080828b4` | `58f0a5fa` | `6cf017f9` |
 | `0x0802A564` | `ptt_voice` | `FUN_080828b4` | `58f0a6f9` | `6cf018f8` |
-| `0x080848E0` | `ana_carrier` | `FUN_080828b4` | `fdf7e8ff` | `11f088fe` |
-| `0x0808B64E` | `rx_live` | `FUN_0808b0d4` | `fff741fd` | `0af0dfff` |
-| `0x0808B702` | `rx_live` | `FUN_0808b0d4` | `fff7e7fc` | `0af085ff` |
+| `0x080848E0` | `ana_carrier` | `FUN_080828b4` | `fdf7e8ff` | `11f089fe` |
+| `0x0808B64E` | `rx_live` | `FUN_0808b0d4` | `fff741fd` | `0af0e0ff` |
+| `0x0808B702` | `rx_live` | `FUN_0808b0d4` | `fff7e7fc` | `0af086ff` |
 
 ## Proof
 
 The simulator runs two radios with the real firmware code. Modelled, not real: the baseband chip, the RF
 chip, the air, the keys' electrical side, the display and the external flash. The carrier report delay is set
-to 50 ms, the value at which the stock image behaves consistently (F75).
+to 50 ms, the value at which the stock image behaves consistently (F75). The chip reports its events
+(frame received, next frame wanted, burst over, carrier) as independent status flags: an event is delivered
+once the firmware has cleared the previous event of the same flag, and no flag waits for another.
+
+The RTOS is modelled as far as its locks go (F95). The timer, stack and event tasks run inline while the main
+context sleeps. The stack task does not run while the main context holds the chip command lock, as the RTOS
+would block it; a holder that needs the blocked task shows as a hang, not as a pass. The four event semaphores
+are not counted. The menu helpers press a key first, so the display is lit as it is for a user (F94).
+
+Results of the final run on this build (`patch/build.sh` sha256 `4abbd30c…`):
 
 | Check | Image | Result |
 |---|---|---|
-| `pttsend`: PTT during an own send, 70 press times | this build | 70 of 70 talk on the first press, at most 0.97 s late |
-| `all` without `pttsend`, `cut*` and `soak*` | previous build, without `ptt_first` | pass 211, fail 0 |
-| `real` suite, 20 scenarios | previous build | pass 166, fail 0 |
-| `regress`, 28 cases on the other channel types | previous build | 24 identical to stock, 4 differ as intended |
-| `real_keys`, `real_subptt`, `real_mainswitch` | previous build | all pass: PF1 Monitor, PF2 Digi Call Tip, PF3 Digital Monitor, P1, Sub PTT |
-| `regs`, RF chip writes | previous build | same as on D-Digital, except two pin writes while an ack waits |
+| `all`, 52 scenarios, neutral settings | this build | pass 276, fail 0 |
+| `real`, 38 scenarios, the real codeplug's settings | this build | pass 229, fail 0 |
+| `slow`, 21 scenarios, the baseband chip needs 100 ms per mode change | this build | pass 148, fail 0 |
+| `same`, the stock behaviours below, on A+D TX A | this build | pass 6, fail 0 |
+| `sameref`, the same behaviours on a stock channel type | stock | pass 4, fail 0 |
+| `red`, what the patch adds | stock | all 6 scenarios fail |
+| `cutref`, signal lost at every point of a Digi tip and a Digi SMS on D-Digital | stock | pass 2, fail 0 |
+| `regress`, 28 cases on the other channel types | stock and this build | 24 identical, 4 differ as intended |
+| `real_regs`, RF chip writes | this build | same as on D-Digital, except F67 |
 | `tools/stack.py`, stack depth at every hooked function | this build | no increase (static estimate, indirect calls skipped) |
-| `soak1`, `soak2` | previous build | **failed**: found the dead PTT that `ptt_first` fixes |
+| `patch/build.sh` run twice, `patch/package.py`, `anytone-cli firmware check` | this build | same sha256 both times; 771 bytes differ from stock, all in `patch/table.json`; the patched package holds the tested image |
 
-**Open before flashing:** steps 4, 5 and 6 on this build, including `soak1` to `soak4` and the `cut*` scenarios.
+The 4 cases that differ in `regress` are `11g0`, `13g0`, `31g0` and `33g0`: a Digi SMS now works with APRS RX on.
+
+The random runs (`soak`, `wild`) found four behaviours of the stock firmware. Each has a control on the stock
+image, and the patched image behaves the same; none is caused by the patch.
+
+| Behaviour | Cause | Control |
+|---|---|---|
+| A Digi SMS or Digi Call Tip whose result arrives with the backlight off never ends. On stock PTT is dead until Exit; on A+D TX A the PTT hook ends the send | the result key only wakes the display (F94) | `darkref` on stock, `dark` |
+| The transmitter stays on after PTT is released | a Sub PTT release under a received message leaves flag `0x20000903` set (F93) | `msgsubref` on stock, `msgsub` |
+| With VFO B on and the real settings the radio stays on the main side for over 90 s after an Ana call | not examined (F96) | `real_dualhop` on both images |
+| A beacon due 0.5 s into an Ana call goes out on top of it | the carrier is not noticed yet (F97) | `real_beaconwait` on stock |
+
+`real_wild2` uses the seeds 11, 12, 14 and 15: seed 13 with the real settings runs into the second behaviour.
+
+**Open before flashing:** the radio itself. Every number above is a simulation of the firmware, none was observed on a radio.
 
 ## Codeplug for the single channel
 
-| Setting | Value | Why |
-|---|---|---|
-| Home channel type | A+D TX A | Ana voice and Digi data on one channel |
-| APRS RX | On | Digi GPS is shown |
-| SMS Forbid, DataAck Forbid | Off | Digi SMS is received and acknowledged |
-| SMS confirmation | On | the sender learns the result |
-| APRS report type | Digital, slot pointing to a D-Digital channel on the same frequency | "Current Channel" is refused on A+D TX A (F79) |
-| Fixed Location Beacon | **Off** | otherwise the radio sends a stored factory point instead of its position (F78) |
-| Sub Channel (VFO B) | Off for daily use | no hopping: every beacon is caught |
-| PF1, PF2, PF3 | Monitor, Hot Key with Digi Call Tip, Digital Monitor | unchanged by the patch |
+Field names are those of `anytone-cli` (the anytone-cps fork); in the vendor's CPS the labels are the same as the
+setting names.
+
+| Setting | Value | Field | Why |
+|---|---|---|---|
+| Channel type | A+D TX A | channel `channel_type` 2 | Ana voice and Digi data on one channel |
+| APRS RX | On | channel `aprs_rx` | Digi GPS is shown |
+| SMS Forbid, DataAck Forbid | Off | channel `sms_forbid`, `data_ack_disable` | Digi SMS is received and acknowledged |
+| SMS Confirmation | On | channel `sms_confirmation` (check F41) | the sender learns the result |
+| APRS Report Type | Digital, report channel 1 | channel `aprs_report_type` 2, `digital_aprs_report_channel` 0 | timed Digi GPS |
+| Digi report channel 1 | a D-Digital channel on the same frequency, color code and slot | `aprs.digital_report_channel_1` | "Current Channel" is refused on A+D TX A (F79) |
+| Digi report target | the other radio's DMR ID, Private Call | `aprs.digital_report_tg_1`, `aprs.digital_report_call_type_1` | the beacon reaches the other radio |
+| Beacon period | 4 = every 2 min | `aprs.auto_tx_interval` | F47 |
+| Fixed Location Beacon | **Off** | `aprs.fixed_location_beacon` 0 | otherwise the radio sends a stored factory point, not its position (F78) |
+| Sub Channel (VFO B) | Off for daily use | `optional.sub_channel_mode` 0 | no hopping: every beacon is caught |
+| Power Save | Off | `optional.power_save` 0 | the simulator does not cover it |
+| PF1, PF2, PF3 | Monitor, Hot Key with Digi Call Tip, Digi Monitor | key settings | unchanged by the patch |
 
 ## Flash and go back
 
-Needs the owner's explicit go. One radio at a time, full battery, codeplug backup first.
+Needs the owner's explicit go. One radio at a time, full battery, codeplug backup first. The updater is
+`anytone-cli firmware` (anytone-cps PR #22), which runs on macOS, Linux and Windows. It reads the vendor's `.spi`
+package; the `.CDD` next to it holds the image.
 
-1. In the radio menu turn GPS and APRS off, so it does not transmit on the cable.
-2. Hold **PTT + PF3** while switching on. The red LED blinks.
-3. CPS > Tool > Firmware and Icon Update, open `work/package/patched/*.spi`, Write.
-4. Hold **PTT + PF1** while switching on, confirm the reset, set the date, reload the codeplug.
+1. `anytone-cli read` the codeplug into a backup file.
+2. In the radio menu turn GPS and APRS off, so it does not transmit on the cable.
+3. Hold **PTT + PF3** while switching on. The red LED blinks.
+4. `anytone-cli ports` lists the serial ports. `anytone-cli firmware probe <port>` asks the radio who it is and writes nothing.
+5. `anytone-cli firmware flash <port> work/package/stock/D878UVII_V4.00_20250725.spi --yes` writes the stock image
+   back. This tests the flasher with the image the radio already runs. Then the same with `work/package/patched/`.
+6. Hold **PTT + PF1** while switching on, confirm the reset, set the date, write the codeplug back.
 
-To go back, do the same with `work/package/stock`. Nothing in the application can rewrite the program, so update
-mode should survive a bad image (F81, inferred). Whether the bootloader checks the image is unknown (F83).
-Never enter the mode with # + the orange key: that is the baseband chip's update mode (F84).
+To go back, flash `work/package/stock` the same way. Nothing in the application can rewrite the program, so update
+mode should survive a bad image (F81, inferred). Whether the bootloader checks the image is unknown (F83). How the
+radio answers in update mode, which serial port name it takes and how long the erase lasts are unknown until `probe` has
+run on it (F92).
 
 ## Radio checks
 
@@ -194,6 +233,8 @@ PF1, PF2 and PF3 do their jobs; VFO B switches on and off.
 - With VFO B on the radio listens half the time on each side. The patch cannot change that.
 - Two radios that send within 0.3 s of each other collide, as on stock.
 - PTT waits for a Digi burst on air: up to 0.7 s for a received SMS, up to 1 s for an own send.
+- If the baseband chip stops answering for good, PTT is dead until power-off. Stock does the same (F89).
+- The Hot Text key still refuses on A+D TX A, as on stock. Use the SMS menu with Quick Text.
 - PTT during an own Digi SMS cancels its retries. An SMS sent from the menu stays as a draft.
 - If the last ack of a Digi SMS or the reply to a Digi Call Tip is lost, the sender tries again, and the other radio
   shows the text or rings twice.

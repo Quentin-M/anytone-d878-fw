@@ -1,4 +1,4 @@
-// Decompile every function with the flash block read-only, so literal-pool words show as constants.
+// Decompile every function with the flash block read-only, so literal-pool words show as constants. Also writes functions.txt next to it (address, name, size, callers).
 import ghidra.app.script.GhidraScript;
 import ghidra.app.decompiler.*;
 import ghidra.program.model.listing.*;
@@ -25,6 +25,10 @@ public class Decompile extends GhidraScript {
                 if (r != null && r.decompileCompleted()) { w.print(r.getDecompiledFunction().getC()); n++; }
                 else { w.println("// decompile failed"); bad++; }
             }
+        }
+        try (PrintWriter w = new PrintWriter(new FileWriter(new File(new File(out).getParentFile(), "functions.txt")))) {
+            for (Function f : currentProgram.getFunctionManager().getFunctions(true))
+                w.printf("%s\t%s\t%d\tcallers=%d%n", f.getEntryPoint(), f.getName(), f.getBody().getNumAddresses(), f.getCallingFunctions(monitor).size());
         }
         println("decompiled " + n + " failed " + bad);
     }

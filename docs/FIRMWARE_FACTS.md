@@ -53,7 +53,7 @@ Each fact is marked **seen** (read in the image or a vendor document, with the p
 ## Method
 
 `setup.sh` unpacks the vendor package, imports it into Ghidra 12.2 (`ARM:LE:32:Cortex`, base
-`0x08004000`), adds the functions Ghidra skips (`Carve.java`, `CarveGaps.java`) and decompiles 3125
+`0x08004000`), adds the functions Ghidra skips (`Carve.java`, `CarveGaps.java`) and decompiles about 3130
 functions into `work/decomp.c`. Read one with `python3 -I tools/fn.py ADDR`, find callers with
 `python3 -I tools/blrefs.py firmware/fw400.bin ADDR`, disassemble with `tools/dis.sh 0xFROM 0xTO`.
 
@@ -126,7 +126,7 @@ functions into `work/decomp.c`. Read one with `python3 -I tools/fn.py ADDR`, fin
 
 | # | Fact | Mark |
 |---|---|---|
-| F36 | Key-function codes, from the menu table at `0x080a65c8`: Off 0, Volt 1, Tx Power 2, TalkAround 3, Reverse 4, Digi Encrypt 5, Call 6, VOX 7, VFO/MR 8, Sub PTT 9, Scan 10, SMS 15, GPS Info 17, Monitor 18, Main CH Switch 19, Hot Key 1-6 20-25, Ranging 35, Roaming 36, CH Ranging 37. | seen |
+| F36 | Key-function codes, from the menu table at `0x080a65c8`: Off 0, Volt 1, Tx Power 2, TalkAround 3, Reverse 4, Digi Encrypt 5, Call 6, VOX 7, VFO/MR 8, Sub PTT 9, Scan 10, SMS 15, GPS Info 17, Monitor 18, Main CH Switch 19, Hot Key 1-6 20-25, Digi Monitor 28, Sub Ch Hide 29, Switch ChType 34, Ranging 35, Roaming 36, CH Ranging 37, Aprs Send 51. | seen |
 | F37 | Sub PTT is recognized only as a PF1, PF2 or PF3 **short** press (`FUN_08010cfc` reads `settings+0x10..0x12`). | seen |
 | F38 | `FUN_080630e0` → `FUN_08062f56` makes the sub channel the transmit channel and re-applies it. `FUN_0802a176` wraps it and waits for the radio to settle. | seen |
 | F50 | `FUN_08012b66` is the Sub PTT action: with Sub Channel off it shows "Sub Chan / Off!" and stops; otherwise it calls `FUN_0802a176` and transmits on the sub channel in that channel's own mode. | seen; the binding to key code 9 inferred (no direct caller) |
@@ -161,7 +161,7 @@ functions into `work/decomp.c`. Read one with `python3 -I tools/fn.py ADDR`, fin
 | F64 | A carrier without Digi sync for 360 ms (`0x2000115e`) is taken as Ana by `FUN_08084878`, which opens the speaker path. If the channel is still live Digi at that moment it closes the receiver once more and waits for the next carrier report, so a voice that started within 3 s of the radio's own beacon is heard late or never. | seen, emulated |
 | F65 | The speaker on an A+D channel opens when Ana audio is requested and either the squelch mode is carrier or the tone matched: 5 matching polls to open, 90 misses to close (`FUN_08009112`, `FUN_080081a8`). The channel's tone squelch is honoured. | seen, emulated |
 | F66 | RF is switched by `FUN_0806177e(code)` (through the RF task) or directly by the stack through `FUN_080846f0`. Switch-off code 9 sends the Ana squelch tail for 250 ms, code 5 stops at once. | seen |
-| F67 | The RF chip gets the same register and pin writes for a Digi SMS, a Digi Call Tip or a Digi GPS burst on an A+D TX A channel as on a D-Digital channel, with live set to 2 before the burst. | emulated |
+| F67 | The RF chip gets the same register and pin writes for a Digi SMS, a Digi Call Tip or a Digi GPS burst on an A+D TX A channel as on a D-Digital channel, with live set to 2 before the burst. One difference, at the receiver of a Digi SMS while the ack waits: RF command 5 is issued with digi=false (D-Digital: digi=true) and clears two more pins, bit 7 of `0x40010800` and bit 0 of `0x40011800` (228 writes against 226). What those two pins do is unknown. | emulated |
 
 ## Pending sends, keys and PTT
 
@@ -172,6 +172,8 @@ functions into `work/decomp.c`. Read one with `python3 -I tools/fn.py ADDR`, fin
 | F70 | The main loop (`0x08029cb0`) scans the keys and runs the timed beacon one after the other. A PTT press during a beacon is noticed when the beacon is over; it is late, not lost. | seen |
 | F71 | Key functions are dispatched through two tables, normal at `0x200001b4` and release at `0x20000298`, indexed by the function code (F36). Monitor (18) is held: the press opens it (`FUN_080132d6`), the release closes it (`FUN_08013344`). | seen, emulated |
 | F72 | Digital Monitor (code 28, `FUN_0801357a`) steps `0x2000817d` through 0 off, 1 single slot, 2 double slot. | seen, emulated; slot names from the menu |
+| F93 | A Sub PTT press (function 9, `FUN_08012b66`) sets `0x20000903`; its release (`FUN_08012dea`) clears it. A release that arrives while the screen is 8 (a received Digi SMS is shown, set by UI event 0x1D in `FUN_0805c7fa`) does not reach that handler and the flag stays 1. With the flag set, `FUN_08028c32` ignores the release of the main PTT while RF is on: the transmitter stays on, still on 7 s after the release (stock image, A-Analog channel, `msgsubref`). The hardware scanner `FUN_0800d142` also clears the flag when it reads the PTT lines as released; the simulator does not drive that path and whether it covers a PF key is unknown. | seen on stock in the simulator; on a radio unknown |
+| F94 | With the backlight off (`0x20001086` = 0; `FUN_0807cd00` switches it off when its delay runs out, `FUN_0807cd1c` on) the key handler `FUN_08010f0a` spends the next key on waking the display (`FUN_080629a0`) and does not act on it. The internal result key 0x1C of a Digi SMS or Digi Call Tip (F69) is such a key: a result that arrives with the backlight off, for example the ack of a retry 7.5 s after the first try, is lost, `0x20000b89` stays set and the radio ignores PTT (F68) until Exit. On stock, D-Digital channel, first burst lost: with the backlight on the result is shown and PTT works; with it off the send never ends, PTT is dead and works again after Exit (`darkref`). A+D TX A on the patched image loses the result the same way, but PTT works at once: hook P3d (`ptt_first`) presses Exit itself and the sending byte is 0 afterwards (`dark`). The delay comes from `0x2000816b`, an index into the table at `0x080AE978` (50, 100, 150 … 500 timer ticks); the real codeplug holds index 2. | seen in the code and in the simulator; on a radio not observed |
 
 ## Two VFOs
 
@@ -180,6 +182,20 @@ functions into `work/decomp.c`. Read one with `python3 -I tools/fn.py ADDR`, fin
 | F73 | With Sub Channel on, the radio changes side about every 120 ms: 77 to 83 changes in 10 s, half the time on each side, for all 16 combinations of channel types. | emulated |
 | F74 | During the first 80 ms on a side (`FUN_08061a66`) two polls of the signal strength and of register 0x1c bit 0 decide whether it stays; a signal extends the stay to 2.2 s. | seen, emulated |
 | F75 | The simulator agrees with that behaviour only when the RF chip reports a carrier 50 to 60 ms after it appears. With that delay a radio that hops catches 8 of 8 Ana calls and 2 to 3 of 8 to 13 Digi GPS bursts; without hopping it catches all of them. | emulated |
+| F86 | Key function 29 (`FUN_080138d0`) switches VFO B on and off: it flips `0x20008161`, shows the new state for 0.1 s and applies the channel again. | seen, emulated |
+
+## Baseband chip
+
+| # | Fact | Mark |
+|---|---|---|
+| F87 | The chip takes numbered parameters: `FUN_08085b88(number, kind, data)`, or a batch with `FUN_08087750(number, data)` and `FUN_08087902(kind, wait)`. `FUN_080873d6` builds the packet; the sizes are in the table at `0x080de4c7`. | seen |
+| F88 | The mode is parameter 0x10: value 0x10 is mixed, 0xC is Digi on D-Digital and on both mixed types. `FUN_0809114e` asks for it (`FUN_0808ca5c`) and then polls for the answer (`FUN_08089e80`, 50 us) on each pass of the DMR task, without a limit. `0x2001277a` changes when the answer is in. `FUN_0805a424(mode)` waits for that, 10 s at most. | seen |
+| F89 | On PTT, `FUN_0802a1dc` waits at `0x0802a254` without a limit until the command queue is empty, the chip has taken every parameter (`0x200011f8` = 0) and an A+D TX A channel is no longer live Digi. If the chip never answers a mode change, PTT is dead until power-off, on stock too. | seen, emulated |
+| F90 | At the start of every Digi burst the chip holds the same parameters on A+D TX A as on D-Digital, except number 0x3C (an Ana setting, written when the chip enters mixed mode) and, at the first ack, number 0x26. Both have the value they have on D+A TX D, where stock sends Digi SMS. | emulated |
+| F91 | Stock bug on D+A TX D: when an unanswered Digi SMS is repeated while Ana voice is heard, the repeat is lost and the DMR state stays in transmit with the RF off for more than 0.5 s. It recovers by itself. | emulated |
+| F95 | The RTOS is µC/OS-II: `FUN_080969ea` creates a semaphore, `FUN_08096af6` pends (timeout 0 waits for ever), `FUN_08096c54` posts. Of the 26 created, four start at 0 and signal an event (`0x2000093c` UI events, `0x20000eec`, `0x20001078`, `0x20001338`); the other 22 start at 1 and lock. The chip command lock is the one in `0x2000116c`: `FUN_08084c96` takes it and `FUN_08084cb6` gives it, only while `0x2000130a` is 1. | seen |
+| F96 | With the real codeplug's settings and VFO B on, the radio stays on the main side for more than 90 s after an Ana call from the main channel, whatever the type of VFO B (A-Analog, D-Digital, A+D TX A, D+A TX D; `real_dualhop`). Without those settings it changes sides again within 2.5 s. The setting behind it is not examined. | seen on stock in the simulator |
+| F97 | A timed Digi GPS beacon that comes due 0.5 s after an Ana call starts is sent on top of the call, and the speaker of the listening radio opens 2.6 s late. From 0.7 s on the beacon waits for the end of the call (F76). | seen on stock in the simulator (`real_beaconwait`) |
 
 ## Beacon, continued
 
@@ -200,6 +216,7 @@ functions into `work/decomp.c`. Read one with `python3 -I tools/fn.py ADDR`, fin
 | F83 | Whether the bootloader checks the image beyond address and length. | unknown |
 | F84 | "This is Boot Mode for Sct!!!" (`FUN_08041f58`) is the baseband chip's update mode, entered with # + the orange key. It has nothing to do with this firmware. | seen |
 | F85 | `0x08096304` to `0x0809696E` holds µC/OS-II message-queue functions that nothing calls or points to. The literal pool at `0x080963C8` to `0x080963D7` is shared with code that is used. | seen |
+| F92 | The update protocol is known from the open-source `reald/anytone-flash-tools` (tested there on the D878UV, 1.20p and 1.21): the host sends `UPDATE` and gets `0x06`, sends `0x02` and gets the identification (model at bytes 1 to 6, hardware at 9 to 12), then one frame per 32 bytes (`0x01`, address in 4 bytes little endian, 32 data bytes, a 16-bit little endian sum of address and data, `0x06`) each answered `0x06`, then `0x18`. The V4.00 package for this radio: `.spi` 51 bytes with model `D878UV2`, hardware `V100`, size 931392; `.CDI` 278 bytes; `.CDD` the image from `0x08004000`, 29106 blocks. `anytone-cli firmware` implements this (anytone-cps PR #22). The radio's replies in update mode on V4.00 and the UVII, its USB port name and the erase time are unknown until `firmware probe` has run on it. | package seen; protocol inferred; update-mode behaviour unknown |
 
 ## More RAM
 

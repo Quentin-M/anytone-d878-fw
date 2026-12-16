@@ -1,5 +1,5 @@
 #!/bin/sh
-# setup.sh [vendor.zip]   turns the vendor's FW 4.00 package into everything the patch and the bench need (about 10 min).
+# setup.sh [vendor.zip]   turns the vendor's FW 4.00 package into everything the patch and the bench need (about 5 min).
 # Package: BridgeCom "D878UVII PLUS V4.00 official release 250815.zip". Nothing it creates is tracked by git.
 set -e
 cd "$(dirname "$0")"; . ./ghidra/env.sh
