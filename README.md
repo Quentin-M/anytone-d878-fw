@@ -6,8 +6,8 @@ tests the patch and the facts it rests on.
 
 **Status: passes in the simulator, never flashed on a radio.** The simulator runs the real firmware code
 of two radios against each other. The baseband chip, the RF chip and the air are models. The flasher
-`anytone-cli firmware` (anytone-cps PR #22) is tested against a mock radio only; its first run on a radio is the
-read-only `probe` step in `docs/PATCH_DESIGN.md`.
+`anytone-cli firmware` (anytone-cps PR #22) has asked radio A in update mode who it is (`probe`, nothing written); no
+block has been flashed yet.
 
 ## What it solves
 

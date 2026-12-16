@@ -209,9 +209,7 @@ on macOS. It reads the vendor's `.spi` package; the `.CDD` next to it holds the 
 6. Hold **PTT + PF1** while switching on, confirm the reset, set the date, write the codeplug back.
 
 To go back, flash `work/package/stock` the same way. Nothing in the application can rewrite the program, so update
-mode should survive a bad image (F81, inferred). Whether the bootloader checks the image is unknown (F83). How the
-radio answers in update mode, which serial port name it takes and how long the erase lasts are unknown until `probe` has
-run on it (F92).
+mode should survive a bad image (F81, inferred). Whether the bootloader checks the image is unknown (F83). In update mode the radio keeps its USB id and port name and answers `probe` with `D878UV2` and `V100`, the package's values (F92, seen on radio A). How long the erase lasts is unknown until the first flash (F92).
 
 ## Radio checks
 
