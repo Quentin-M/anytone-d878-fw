@@ -32,7 +32,7 @@ Do the steps in order. Stop and report when a check fails; never adjust a test t
 | 6 | `bench/run.sh <image> regress` on both images, then `bench/compare_log.py` | only the `g` cases of types 1 and 3 differ: Digi SMS now works with APRS RX on |
 | 7 | `python3 patch/package.py` | every changed byte is in `patch/table.json` |
 | 8 | Codeplug changes (below) | **owner's go needed** |
-| 9 | Flash one radio with `anytone-cli firmware`, then the one-radio checks | **owner's go needed**, owner at the radio |
+| 9 | Flash one radio with `anytone-cli firmware`, then the one-radio checks | flashed on radio A on 2026-12-16; the one-radio checks are open |
 | 10 | Flash the second radio, then the two-radio checks | **owner's go needed** |
 
 ## Why stock fails
@@ -172,7 +172,7 @@ image, and the patched image behaves the same; none is caused by the patch.
 
 `real_wild2` uses the seeds 11, 12, 14 and 15: seed 13 with the real settings runs into the second behaviour.
 
-**Open before flashing:** the radio itself. Every number above is a simulation of the firmware, none was observed on a radio.
+**Open:** the radio checks below. Every number above is a simulation of the firmware. On the radio only the flash and the boot were seen (Flash and go back).
 
 ## Codeplug for the single channel
 
@@ -200,16 +200,21 @@ Needs the owner's explicit go. One radio at a time, full battery, codeplug backu
 `anytone-cli firmware` (anytone-cps PR #22). It uses Qt's serial port like the rest of `anytone-cli` and has been built only
 on macOS. It reads the vendor's `.spi` package; the `.CDD` next to it holds the image.
 
-1. `anytone-cli read` the codeplug into a backup file.
-2. In the radio menu turn GPS and APRS off, so it does not transmit on the cable.
-3. Hold **PTT + PF3** while switching on. The red LED blinks.
-4. `anytone-cli ports` lists the serial ports. `anytone-cli firmware probe <port>` asks the radio who it is and writes nothing.
-5. `anytone-cli firmware flash <port> work/package/stock/D878UVII_V4.00_20250725.spi --yes` writes the stock image
-   back. This tests the flasher with the image the radio already runs. Then the same with `work/package/patched/`.
-6. Hold **PTT + PF1** while switching on, confirm the reset, set the date, write the codeplug back.
+1. `anytone-cli read <port> backup.atd` saves the codeplug.
+2. Hold **PTT + PF3** while switching on. The red LED blinks. The USB id and the port name stay those of normal mode.
+3. `anytone-cli firmware probe <port>` asks the radio who it is and writes nothing: `D878UV2`, `V100`.
+4. `anytone-cli firmware flash <port> work/package/patched/D878UVII_V4.00_20250725.spi --yes` writes the image.
+5. Switch the radio off and on again without keys. The reset with **PTT + PF1** that the vendor asks for is not needed here:
+   the patched image has the data layout of stock (inferred), and the reset would wipe the codeplug.
+6. `anytone-cli read` again, or write the codeplug with the pipeline, to see that the radio answers.
+
+Radio A, 2026-12-16: steps 1 to 6 went through. The patched image went in first, without a stock flash before it: all
+29106 blocks and the end of the transfer were acknowledged in about 50 s, the radio came back on its own port, and its
+codeplug read back byte for byte as before. A write of the codeplug followed and read back equal (1746 decoded fields).
+That the patched code is what runs is inferred from this until the radio checks below have passed.
 
 To go back, flash `work/package/stock` the same way. Nothing in the application can rewrite the program, so update
-mode should survive a bad image (F81, inferred). Whether the bootloader checks the image is unknown (F83). In update mode the radio keeps its USB id and port name and answers `probe` with `D878UV2` and `V100`, the package's values (F92, seen on radio A). How long the erase lasts is unknown until the first flash (F92).
+mode should survive a bad image (F81, inferred). Whether the bootloader checks the image is unknown (F83).
 
 ## Radio checks
 

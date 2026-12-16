@@ -4,10 +4,11 @@ A 680-byte patch for the stock V4.00 firmware. With it, one A+D TX A channel on 
 receives Ana voice, Digi SMS, Digi GPS and Digi Call Tip. The repository also holds the simulator that
 tests the patch and the facts it rests on.
 
-**Status: passes in the simulator, never flashed on a radio.** The simulator runs the real firmware code
-of two radios against each other. The baseband chip, the RF chip and the air are models. The flasher
-`anytone-cli firmware` (anytone-cps PR #22) has asked radio A in update mode who it is (`probe`, nothing written); no
-block has been flashed yet.
+**Status: passes in the simulator, flashed on one radio (2026-12-16), radio checks open.** The simulator runs the
+real firmware code of two radios against each other. The baseband chip, the RF chip and the air are models. On the
+radio the patched image went in with `anytone-cli firmware` (anytone-cps PR #22): every block acknowledged, the radio
+starts and answers the programming protocol. Whether the patched code does its job is for the radio checks in
+`docs/PATCH_DESIGN.md`.
 
 ## What it solves
 
