@@ -197,8 +197,8 @@ setting names.
 ## Flash and go back
 
 Needs the owner's explicit go. One radio at a time, full battery, codeplug backup first. The updater is
-`anytone-cli firmware` (anytone-cps PR #22), which runs on macOS, Linux and Windows. It reads the vendor's `.spi`
-package; the `.CDD` next to it holds the image.
+`anytone-cli firmware` (anytone-cps PR #22). It uses Qt's serial port like the rest of `anytone-cli` and has been built only
+on macOS. It reads the vendor's `.spi` package; the `.CDD` next to it holds the image.
 
 1. `anytone-cli read` the codeplug into a backup file.
 2. In the radio menu turn GPS and APRS off, so it does not transmit on the cable.
